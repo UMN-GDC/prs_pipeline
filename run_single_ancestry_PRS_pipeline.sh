@@ -202,6 +202,26 @@ EOF
         ) &
     fi
 
+    # ===================================================================
+    # NEW STEP: 4.5 Pre-convert BED to RDS to prevent background job race conditions
+    # ===================================================================
+    if [[ "$RUN_LDPRED2" == true || "$RUN_LASSOSUM2" == true ]]; then
+        if [[ -f "${study_sample}.bed" && ! -f "${study_sample}.rds" ]]; then
+            echo "[$(date)] $tag Pre-converting .bed to .rds format to avoid thread collisions..."
+            Rscript -e "
+              library(bigsnpr)
+              bed_file <- '${study_sample}.bed'
+              rds_file <- '${study_sample}.rds'
+              bk_file  <- '${study_sample}.bk'
+              if (file.exists(bk_file) && !file.exists(rds_file)) {
+                file.remove(bk_file)
+              }
+              snp_readBed(bed_file)
+            "
+        fi
+    fi
+    
+    
     # --- 5. LDpred2 ---
     if [[ "$RUN_LDPRED2" == true ]]; then
         (
