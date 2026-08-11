@@ -14,6 +14,8 @@ RUN_CT=false
 RUN_LDPRED2=false
 RUN_LASSOSUM2=false
 RUN_PRSice2=false
+RUN_PRSCSX=false
+RUN_VIPRS=false
 
 # Paths (Consolidated)
 summary_stats_file="/projects/standard/gdc/public/prs_methods/data/Phenotypes/updated_summary_stats/updated_phenocode-aseg_lh_volume_Hippocampus.tsv"
@@ -36,6 +38,21 @@ test_pca_eigenvec_file=""
 # Multi-phenotype parameters
 summary_stats_files=""       # Comma-separated list of GWAS files, one per phenotype
 multi_pheno_file=""          # Tab-sep file: FID, IID, pheno1, pheno2, ... (with header)
+
+# --- Joint-ancestry PRS-CSx parameters ---
+anc1=""                      # Target ancestry (e.g. AFR)
+anc2=""                      # Training/reference ancestry (e.g. EUR)
+target_sumstats_file=""      # Anc1 GWAS sumstats (defaults to summary_stats_file if empty)
+training_sumstats_file=""    # Anc2 GWAS sumstats (required for PRS-CSx)
+study_sample_anc2=""         # Anc2 study-sample PLINK prefix (required for PRS-CSx)
+path_code="/projects/standard/gdc/public/prs_methods/scripts/PRScsx"  # Cloned PRScsx repo (contains PRScsx.py)
+path_ref_dir="/projects/standard/gdc/public/prs_methods/ref/ref_PRScsx/1kg_ref"  # PRScsx LD reference panels
+
+# --- VIPRS parameters ---
+bfile_gwas_input=""          # PLINK prefix used to generate GWAS sumstats (plink2 --glm)
+covariate_file_gwas=""       # Covariate file for the GWAS step (FID IID covariates)
+covariate_file_study_sample=""  # Covariate file for evaluation (FID IID covariates)
+viprs_ref_glob=""            # Glob for VIPRS LD reference panels (e.g. .../ref_viprs/AFR/chr_*)
 
 # --- Environment ---
 # (Environment loaded via Singularity container - conda activation removed)
@@ -65,11 +82,13 @@ usage() {
     echo "  -P    Run PRSice2. *For this to run as intended (C+T) needs to be run as well.*"
     echo "  -S    Skip summary stats allignment step. Not recommended."
     echo "  -B    Include if you are using a binary phenotype."
+    echo "  -x    Run PRS-CSx (joint-ancestry). Requires anc1/anc2, training_sumstats_file, study_sample_anc2, path_code, path_ref_dir."
+    echo "  -v    Run VIPRS. Requires bfile_gwas_input, covariate_file_gwas, covariate_file_study_sample, viprs_ref_glob."
     exit 1
 }
 
 # --- Arg Parser ---
-while getopts "C:clsPSB" opt; do
+while getopts "C:clsPSBvx" opt; do
     case "$opt" in
         C) ;; # Handled in pre-load step
         c) RUN_CT=true ;;
@@ -78,11 +97,13 @@ while getopts "C:clsPSB" opt; do
         P) RUN_PRSice2=true ;;
         S) skip_ss_generation=1 ;;
         B) binary_flag=T ;;
+        x) RUN_PRSCSX=true ;;
+        v) RUN_VIPRS=true ;;
         *) usage ;;
     esac
 done
 
-if [[ "$RUN_CT" == false && "$RUN_LDPRED2" == false && "$RUN_LASSOSUM2" == false && "$RUN_PRSice2" == false ]]; then
+if [[ "$RUN_CT" == false && "$RUN_LDPRED2" == false && "$RUN_LASSOSUM2" == false && "$RUN_PRSice2" == false && "$RUN_PRSCSX" == false && "$RUN_VIPRS" == false ]]; then
     usage
 fi
 
@@ -260,6 +281,26 @@ EOF
         ) &
     fi
 
+    # --- 6.5 VIPRS (per-phenotype; generates its own GWAS sumstats) ---
+    if [[ "$RUN_VIPRS" == true ]]; then
+        (
+        echo "[$(date)] $tag Starting VIPRS Pipeline..."
+        mkdir -p "${methods_output}/viprs/temp"
+        VIPRS_CONFIG="${methods_output}/viprs/temp/viprs_temp_config.txt"
+        : > "$VIPRS_CONFIG"
+        echo "path_plink2=plink2" >> "$VIPRS_CONFIG"
+        [[ -n "$bfile_gwas_input" ]] && echo "bfile_gwas_input=${bfile_gwas_input}" >> "$VIPRS_CONFIG"
+        echo "bfile_study_sample=${study_sample}" >> "$VIPRS_CONFIG"
+        [[ -n "$covariate_file_gwas" ]] && echo "covariate_file_gwas=${covariate_file_gwas}" >> "$VIPRS_CONFIG"
+        [[ -n "$covariate_file_study_sample" ]] && echo "covariate_file_study_sample=${covariate_file_study_sample}" >> "$VIPRS_CONFIG"
+        [[ -n "$viprs_ref_glob" ]] && echo "viprs_ref_glob=\"${viprs_ref_glob}\"" >> "$VIPRS_CONFIG"
+        echo "pheno_file=${output_path}/gwas/study_sample_pheno.txt" >> "$VIPRS_CONFIG"
+        echo "phenotype_file=${output_path}/gwas/study_sample_pheno.txt" >> "$VIPRS_CONFIG"
+        echo "viprs_output_dir=${methods_output}/viprs" >> "$VIPRS_CONFIG"
+        bash "${path_repo}/src/run_viprs.sh" --c "$VIPRS_CONFIG"
+        ) &
+    fi
+
     # --- 7. PRSice2 ---
     if [[ "$RUN_PRSice2" == true ]]; then
         echo "[$(date)] $tag Starting PRSice2 Pipeline..."
@@ -305,7 +346,9 @@ EOF
             --ran-ct "$RUN_CT" \
             --ran-ldpred2 "$RUN_LDPRED2" \
             --ran-lassosum2 "$RUN_LASSOSUM2" \
-            --ran-prsice2 "$RUN_PRSice2"
+            --ran-prsice2 "$RUN_PRSice2" \
+            --ran-prscsx "$RUN_PRSCSX" \
+            --ran-viprs "$RUN_VIPRS"
         echo "[$(date)] $tag Test evaluation complete."
     fi
 
@@ -388,4 +431,52 @@ else
         local_ss="${SS_FILES[0]}"
     fi
     run_phenotype_pipeline "$local_ss" ""
+fi
+
+# ===================================================================
+# JOINT-ANCESTRY PRS-CSx (run once, after all phenotype processing)
+# ===================================================================
+if [[ "$RUN_PRSCSX" == true ]]; then
+    echo "[$(date)] Starting PRS-CSx Pipeline (joint-ancestry)..."
+    if [[ -z "$anc1" || -z "$anc2" ]]; then
+        echo "Error: PRS-CSx requires anc1 and anc2 to be set in the config" >&2
+        exit 1
+    fi
+    prscsx_target="${target_sumstats_file:-${summary_stats_file}}"
+    if [[ -z "$prscsx_target" ]]; then
+        echo "Error: PRS-CSx requires target_sumstats_file (or summary_stats_file) for anc1" >&2
+        exit 1
+    fi
+    if [[ -z "$training_sumstats_file" ]]; then
+        echo "Error: PRS-CSx requires training_sumstats_file for anc2" >&2
+        exit 1
+    fi
+    if [[ -z "$study_sample_anc2" ]]; then
+        echo "Error: PRS-CSx requires study_sample_anc2 (anc2 PLINK prefix)" >&2
+        exit 1
+    fi
+    if [[ ! -f "${path_code}/PRScsx.py" ]]; then
+        echo "Error: PRScsx.py not found at path_code=${path_code}. Set path_code to the cloned PRScsx repo." >&2
+        exit 1
+    fi
+
+    PRSCSX_CONFIG="${output_path}/prs_pipeline/PRScsx/temp/PRScsx_temp_config.txt"
+    mkdir -p "$(dirname "$PRSCSX_CONFIG")"
+    cat <<EOF > "$PRSCSX_CONFIG"
+path_code=${path_code}
+path_data_root=${output_path}
+path_ref_dir=${path_ref_dir}
+path_plink2=plink2
+anc1=${anc1}
+anc2=${anc2}
+target_sumstats_file=${prscsx_target}
+training_sumstats_file=${training_sumstats_file}
+output_dir=${output_path}
+reference_SNPS_bim=${study_sample}
+study_sample_plink=${study_sample}
+study_sample_plink_anc2=${study_sample_anc2}
+prs_pipeline=${path_repo}
+EOF
+    bash "${path_repo}/src/run_PRScsx.sh" --c "$PRSCSX_CONFIG"
+    echo "[$(date)] PRS-CSx Pipeline complete."
 fi

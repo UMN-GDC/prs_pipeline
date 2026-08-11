@@ -23,6 +23,8 @@ Optional:
   --ran-ldpred2 <true/false> Whether LDpred2 was run (default: false)
   --ran-lassosum2 <true/false> Whether lassosum2 was run (default: false)
   --ran-prsice2 <true/false> Whether PRSice2 was run (default: false)
+  --ran-prscsx <true/false> Whether PRS-CSx was run (default: false)
+  --ran-viprs <true/false> Whether VIPRS was run (default: false)
   -h, --help                Show this help
 EOF
   exit 1
@@ -40,6 +42,8 @@ ran_ct=false
 ran_ldpred2=false
 ran_lassosum2=false
 ran_prsice2=false
+ran_prscsx=false
+ran_viprs=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -54,6 +58,8 @@ while [[ $# -gt 0 ]]; do
     --ran-ldpred2)    ran_ldpred2="$2";    shift 2 ;;
     --ran-lassosum2)  ran_lassosum2="$2";  shift 2 ;;
     --ran-prsice2)    ran_prsice2="$2";    shift 2 ;;
+    --ran-prscsx)     ran_prscsx="$2";     shift 2 ;;
+    --ran-viprs)      ran_viprs="$2";      shift 2 ;;
     -h|--help)        usage ;;
     *) echo "Unknown option: $1"; usage ;;
   esac
@@ -306,6 +312,53 @@ if [[ "$ran_prsice2" == true ]]; then
         fi
         evaluate "PRSice2" "${eval_dir}/PRSice2"
       fi
+    fi
+  fi
+fi
+
+# --- PRS-CSx ---
+if [[ "$ran_prscsx" == true ]]; then
+  echo "[score_test] Evaluating PRS-CSx on test data..."
+  prscsx_weights=("${train_out_dir}"/PRScsx/*_combined_weights.txt)
+  if [[ -e "${prscsx_weights[0]}" ]]; then
+    for weights in "${prscsx_weights[@]}"; do
+      anc_label=$(basename "$weights" "_combined_weights.txt")
+      label="PRScsx_${anc_label}"
+      echo "[score_test]   Scoring test data with ${anc_label} weights"
+      # Strip the (3-col) header line — data rows have 6 cols (CHR SNP POS A1 A2 BETA)
+      awk 'NR>1' "$weights" > "${eval_dir}/${label}.weights"
+      plink --bfile "$test_bfile" \
+        --score "${eval_dir}/${label}.weights" 2 4 6 \
+        --allow-no-sex \
+        --out "${eval_dir}/${label}"
+      evaluate "$label" "${eval_dir}/${label}"
+    done
+  else
+    echo "[score_test] WARNING: No PRS-CSx combined weights found in ${train_out_dir}/PRScsx — skipping"
+  fi
+fi
+
+# --- VIPRS ---
+if [[ "$ran_viprs" == true ]]; then
+  echo "[score_test] Evaluating VIPRS on test data..."
+  viprs_fit_file="${train_out_dir}/viprs/VIPRS_EM.fit.gz"
+  if [[ ! -f "$viprs_fit_file" ]]; then
+    echo "[score_test] WARNING: VIPRS fit file not found: $viprs_fit_file — skipping"
+  else
+    viprs_score -f "$viprs_fit_file" \
+      --bfile "$test_bfile" \
+      --output-file "${eval_dir}/VIPRS_test" 2>/dev/null
+    if [[ ! -f "${eval_dir}/VIPRS_test.prs" ]]; then
+      echo "[score_test] WARNING: VIPRS scoring produced no .prs file — skipping"
+    else
+      # Convert VIPRS .prs (IID PRS) to profile format (FID IID SCORE),
+      # recovering FID from the test .fam
+      echo -e "FID\tIID\tSCORE" > "${eval_dir}/VIPRS.profile"
+      awk 'NR==FNR { fid[$2]=$1; next }
+           FNR==1 && $1 !~ /^[0-9]/ { next }
+           { print ($1 in fid ? fid[$1] : $1), $1, $2 }' \
+        OFS="\t" "${test_bfile}.fam" "${eval_dir}/VIPRS_test.prs" >> "${eval_dir}/VIPRS.profile"
+      evaluate "VIPRS" "${eval_dir}/VIPRS"
     fi
   fi
 fi

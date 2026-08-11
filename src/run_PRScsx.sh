@@ -48,7 +48,7 @@ EOF
 path_code="/projects/standard/gdc/public/prs_methods/scripts/PRScsx"
 path_data_root="/projects/standard/gdc/public/prs_methods/data/simulated_1000G"
 path_ref_dir="/projects/standard/gdc/public/prs_methods/ref/ref_PRScsx/1kg_ref"
-path_plink2="/projects/standard/gdc/public/plink2"
+path_plink2="plink2"
 anc1="AFR"
 anc2="EUR"
 target_sumstats_file="${path_data_root}/gwas/target_sumstats.txt"
@@ -109,11 +109,27 @@ for ss_file in ${target_sumstats_file} ${training_sumstats_file}; do
 done
 
 # ---- Load environment ----
-source /projects/standard/gdc/public/envs/load_miniconda3.sh
+# Prefer python from the container (prsv2_latest.sif); fall back to the host
+# conda environment if python is not already available.
+if ! command -v python >/dev/null 2>&1; then
+    if [[ -f /projects/standard/gdc/public/envs/load_miniconda3.sh ]]; then
+        source /projects/standard/gdc/public/envs/load_miniconda3.sh
+    else
+        echo "ERROR: 'python' not found in PATH. Run this inside the prsv2_latest.sif container or source a conda env." >&2
+        exit 1
+    fi
+fi
+if ! command -v "${path_plink2}" >/dev/null 2>&1 && [[ ! -x "${path_plink2}" ]]; then
+    echo "ERROR: '${path_plink2}' not found. Set path_plink2 to a plink2 binary (e.g. 'plink2')." >&2
+    exit 1
+fi
 
 # ---- Derived variables ----
-target_sst_file_using="${path_data_root}/gwas/target_sumstats_PRScsx.txt"
-training_sst_file_using="${path_data_root}/gwas/training_sumstats_PRScsx.txt"
+final_output_dir=${output_dir}/prs_pipeline/PRScsx
+mkdir -p "${final_output_dir}"
+
+target_sst_file_using="${final_output_dir}/target_sumstats_PRScsx.txt"
+training_sst_file_using="${final_output_dir}/training_sumstats_PRScsx.txt"
 
 awk 'BEGIN {OFS="\t"} NR==1 {print "SNP","A1","A2","BETA","SE"} NR>1 {print $1,$3,$4,$5,$6}' \
   "${target_sumstats_file}" > "${target_sst_file_using}"
@@ -124,9 +140,6 @@ awk 'BEGIN {OFS="\t"} NR==1 {print "SNP","A1","A2","BETA","SE"} NR>1 {print $1,$
   "${training_sumstats_file}" > "${training_sst_file_using}"
 
 GWAS_sample_size_training=$(awk 'NR==2 {print $NF}' "${training_sumstats_file}")
-
-final_output_dir=${output_dir}/prs_pipeline/PRScsx
-mkdir -p "${final_output_dir}"
 
 echo "Python call:"
 echo "python ${path_code}/PRScsx.py --ref_dir=${path_ref_dir} \

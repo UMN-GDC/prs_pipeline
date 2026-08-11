@@ -22,14 +22,16 @@ usage() {
     echo "Singularity options:"
     echo "  --bind <paths>    Bind paths (default: auto-detect from config)"
     echo ""
-    echo "Pipeline options:"
-    echo "  -C <config>     Path to config file"
-    echo "  -c             Run Clumping + Thresholding (C+T)"
-    echo "  -l             Run LDpred2"
-    echo "  -s             Run lassosum2"
-    echo "  -P             Run PRSice2 (requires -c)"
-    echo "  -S             Skip summary stats alignment"
-    echo "  -B             Binary phenotype"
+echo "Pipeline options:"
+echo "  -C <config>     Path to config file"
+echo "  -c             Run Clumping + Thresholding (C+T)"
+echo "  -l             Run LDpred2"
+echo "  -s             Run lassosum2"
+echo "  -P             Run PRSice2 (requires -c)"
+echo "  -S             Skip summary stats alignment"
+echo "  -B             Binary phenotype"
+echo "  -x             Run PRS-CSx (joint-ancestry)"
+echo "  -v             Run VIPRS"
     echo ""
     echo "Examples:"
     echo "  # On SLURM HPC"
@@ -62,7 +64,7 @@ auto_bind() {
     if [[ -f "${CONFIG_FILE:-}" ]]; then
         while IFS= read -r line; do
             case "$line" in
-                summary_stats_file=*|summary_stats_files=*|multi_pheno_file=*|phenotype_info_file=*|bim_file_path=*|study_sample=*|output_path=*|path_repo=*|gwas_pca_eigenvec_file=*|afreq_file=*|ld_cache_dir=*|ld_matrix_dir=*)
+                summary_stats_file=*|summary_stats_files=*|multi_pheno_file=*|phenotype_info_file=*|bim_file_path=*|study_sample=*|study_sample_anc2=*|output_path=*|path_repo=*|gwas_pca_eigenvec_file=*|afreq_file=*|ld_cache_dir=*|ld_matrix_dir=*|path_code=*|path_ref_dir=*|target_sumstats_file=*|training_sumstats_file=*|reference_SNPS_bim=*|bfile_gwas_input=*|bfile_study_sample=*|covariate_file_gwas=*|covariate_file_study_sample=*|viprs_ref_glob=*)
                     local path="${line#*=}"
                     path="${path%\"}"
                     path="${path#\"}"
