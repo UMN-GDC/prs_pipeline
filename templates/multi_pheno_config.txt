@@ -44,8 +44,25 @@ RUN_PRSice2=true
 # path_ref_dir="/projects/standard/gdc/public/prs_methods/ref/ref_PRScsx/1kg_ref"
 
 # --- VIPRS (runs PER-PHENOTYPE inside the multi-pheno loop) ---
+# VIPRS accepts GWAS sumstats from EITHER a provided file (preferred when you
+# don't have genotypes behind the GWAS) OR from the GWAS cohort genotypes.
 # RUN_VIPRS=false
+#
+# Option A: provided GWAS summary statistics (no GWAS genotypes needed).
+#   provided_sumstats expects the pipeline-standard layout:
+#     SNP CHR BP A1 A2 beta beta_se P n_eff
+#   (the same layout produced by src/prepare_sumstats.R). It is converted to
+#   viprs's native 'magenpy' layout using viprs_custom_sumstats_mapper.
+# provided_sumstats="/path/to/gwas_sumstats.txt"        # single file or chr_* glob
+# viprs_sumstats_format="custom"                        # 'custom' = pipeline-standard layout; any native viprs format passes through
+# viprs_custom_sumstats_mapper="BP=POS,beta=BETA,beta_se=SE,P=PVAL,n_eff=N"
+# viprs_custom_sumstats_sep="\t"
+# viprs_gwas_sample_size=31968                          # optional; used if N not in the file
+#
+# Option B: generate sumstats from GWAS cohort genotypes (plink2 --glm).
 # bfile_gwas_input="/path/to/gwas_sample"
 # covariate_file_gwas="/path/to/gwas_covar.txt"
+#
+# Both options require the study-sample covariate file + LD reference panels:
 # covariate_file_study_sample="/path/to/study_covar.txt"
 # viprs_ref_glob="/projects/standard/gdc/public/prs_methods/ref/ref_viprs/AFR/chr_*"

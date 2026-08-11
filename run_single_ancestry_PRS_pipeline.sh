@@ -49,10 +49,19 @@ path_code="/projects/standard/gdc/public/prs_methods/scripts/PRScsx"  # Cloned P
 path_ref_dir="/projects/standard/gdc/public/prs_methods/ref/ref_PRScsx/1kg_ref"  # PRScsx LD reference panels
 
 # --- VIPRS parameters ---
+# VIPRS accepts GWAS summary statistics from either (a) genotypes of the GWAS
+# cohort via plink2 --glm, or (b) a provided GWAS summary statistics file
+# (pipeline-standard layout: SNP CHR BP A1 A2 beta beta_se P n_eff). In the
+# provided-sumstats mode, bfile_gwas_input/covariate_file_gwas are not needed.
 bfile_gwas_input=""          # PLINK prefix used to generate GWAS sumstats (plink2 --glm)
 covariate_file_gwas=""       # Covariate file for the GWAS step (FID IID covariates)
 covariate_file_study_sample=""  # Covariate file for evaluation (FID IID covariates)
 viprs_ref_glob=""            # Glob for VIPRS LD reference panels (e.g. .../ref_viprs/AFR/chr_*)
+provided_sumstats=""         # Path/glob to provided GWAS sumstats (single file or chr_*); takes precedence over bfile_gwas_input
+viprs_sumstats_format="custom"   # 'custom' = pipeline-standard layout (converted to magenpy before fitting); any native viprs format passes through
+viprs_custom_sumstats_mapper="BP=POS,beta=BETA,beta_se=SE,P=PVAL,n_eff=N"  # Column rename map for the pipeline-standard -> magenpy conversion
+viprs_custom_sumstats_sep="\t"   # Delimiter of the custom (pipeline-standard) sumstats file
+viprs_gwas_sample_size=""        # Optional: overall GWAS sample size (used if N not in the file)
 
 # --- Environment ---
 # (Environment loaded via Singularity container - conda activation removed)
@@ -83,7 +92,7 @@ usage() {
     echo "  -S    Skip summary stats allignment step. Not recommended."
     echo "  -B    Include if you are using a binary phenotype."
     echo "  -x    Run PRS-CSx (joint-ancestry). Requires anc1/anc2, training_sumstats_file, study_sample_anc2, path_code, path_ref_dir."
-    echo "  -v    Run VIPRS. Requires bfile_gwas_input, covariate_file_gwas, covariate_file_study_sample, viprs_ref_glob."
+    echo "  -v    Run VIPRS. Requires covariate_file_study_sample, viprs_ref_glob, and either bfile_gwas_input+covariate_file_gwas (genotype mode) or provided_sumstats (provided-sumstats mode)."
     exit 1
 }
 
@@ -105,6 +114,22 @@ done
 
 if [[ "$RUN_CT" == false && "$RUN_LDPRED2" == false && "$RUN_LASSOSUM2" == false && "$RUN_PRSice2" == false && "$RUN_PRSCSX" == false && "$RUN_VIPRS" == false ]]; then
     usage
+fi
+
+# --- Validation ---
+if [[ "$RUN_VIPRS" == true ]]; then
+    if [[ -z "$bfile_gwas_input" && -z "$provided_sumstats" ]]; then
+        echo "Error: RUN_VIPRS requires either 'bfile_gwas_input' (genotype mode) or 'provided_sumstats' (provided-sumstats mode) to be set." >&2
+        exit 1
+    fi
+    if [[ -z "$covariate_file_study_sample" ]]; then
+        echo "Error: RUN_VIPRS requires 'covariate_file_study_sample' to be set." >&2
+        exit 1
+    fi
+    if [[ -z "$viprs_ref_glob" ]]; then
+        echo "Error: RUN_VIPRS requires 'viprs_ref_glob' to be set (e.g. .../ref_viprs/AFR/chr_*)." >&2
+        exit 1
+    fi
 fi
 
 # ===================================================================
@@ -297,6 +322,11 @@ EOF
         echo "pheno_file=${output_path}/gwas/study_sample_pheno.txt" >> "$VIPRS_CONFIG"
         echo "phenotype_file=${output_path}/gwas/study_sample_pheno.txt" >> "$VIPRS_CONFIG"
         echo "viprs_output_dir=${methods_output}/viprs" >> "$VIPRS_CONFIG"
+        [[ -n "$provided_sumstats" ]] && echo "provided_sumstats=${provided_sumstats}" >> "$VIPRS_CONFIG"
+        echo "viprs_sumstats_format=${viprs_sumstats_format}" >> "$VIPRS_CONFIG"
+        echo "viprs_custom_sumstats_mapper=\"${viprs_custom_sumstats_mapper}\"" >> "$VIPRS_CONFIG"
+        echo "viprs_custom_sumstats_sep=\"${viprs_custom_sumstats_sep}\"" >> "$VIPRS_CONFIG"
+        [[ -n "$viprs_gwas_sample_size" ]] && echo "viprs_gwas_sample_size=${viprs_gwas_sample_size}" >> "$VIPRS_CONFIG"
         bash "${path_repo}/src/run_viprs.sh" --c "$VIPRS_CONFIG"
         ) &
     fi

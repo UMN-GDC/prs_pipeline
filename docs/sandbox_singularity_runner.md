@@ -48,7 +48,7 @@ bash sandbox_singularity_runner.sh --C config.txt -c -l
 | `-S` | Skip summary statistics alignment (use with caution) |
 | `-B` | Binary phenotype (case/control); omit for quantitative traits |
 | `-x` | Run PRS-CSx (joint-ancestry; run once). Requires `anc1`/`anc2`, `training_sumstats_file`, `study_sample_anc2`, `path_code`, `path_ref_dir` |
-| `-v` | Run VIPRS (single-ancestry; per-phenotype in multi-pheno mode). Requires `bfile_gwas_input`, `covariate_file_gwas`, `covariate_file_study_sample`, `viprs_ref_glob` |
+| `-v` | Run VIPRS (single-ancestry; per-phenotype in multi-pheno mode). Requires `covariate_file_study_sample`, `viprs_ref_glob`, and either `bfile_gwas_input`+`covariate_file_gwas` (genotype mode) or `provided_sumstats` (provided-sumstats mode) |
 
 ## Configuration
 
@@ -97,8 +97,13 @@ afreq_file="/path/to/sample.afreq"
 | `study_sample_anc2` | for PRS-CSx | Anc2 study-sample PLINK prefix (no extension) |
 | `path_code` | for PRS-CSx | Path to cloned PRScsx repo (contains `PRScsx.py`) |
 | `path_ref_dir` | for PRS-CSx | PRS-CSx LD reference panels directory (e.g. 1KG) |
-| `bfile_gwas_input` | for VIPRS | PLINK prefix whose genotypes are used to generate GWAS sumstats (`plink2 --glm`) |
-| `covariate_file_gwas` | for VIPRS | Covariate file for the GWAS step (FID IID covariates) |
+| `bfile_gwas_input` | for VIPRS (genotype mode) | PLINK prefix whose genotypes are used to generate GWAS sumstats (`plink2 --glm`) |
+| `covariate_file_gwas` | for VIPRS (genotype mode) | Covariate file for the GWAS step (FID IID covariates) |
+| `provided_sumstats` | for VIPRS (provided-sumstats mode) | Path/glob to GWAS summary statistics (single file or `chr_*`). Expects the pipeline-standard layout `SNP CHR BP A1 A2 beta beta_se P n_eff` (same as `prepare_sumstats.R` output). Takes precedence over `bfile_gwas_input` when both are set. No GWAS genotypes required |
+| `viprs_sumstats_format` | for VIPRS | Sumstats format passed to `viprs_fit`. Default `custom` = pipeline-standard layout, converted to VIPRS's native `magenpy` layout via `viprs_custom_sumstats_mapper` before fitting. Any native VIPRS format (`plink`, `plink2`, `magenpy`, `fastgwa`, ...) passes through unchanged |
+| `viprs_custom_sumstats_mapper` | for VIPRS | Column rename map for the pipeline-standard → magenpy conversion (default `BP=POS,beta=BETA,beta_se=SE,P=PVAL,n_eff=N`) |
+| `viprs_custom_sumstats_sep` | for VIPRS | Delimiter of the custom (pipeline-standard) sumstats file (default tab) |
+| `viprs_gwas_sample_size` | for VIPRS | Optional overall GWAS sample size (passed as `--gwas-sample-size`; used if `N` not in the file) |
 | `covariate_file_study_sample` | for VIPRS | Covariate file for evaluation (FID IID covariates) |
 | `viprs_ref_glob` | for VIPRS | Glob for VIPRS LD reference panels (e.g. `.../ref_viprs/AFR/chr_*`) |
 
@@ -274,7 +279,26 @@ Notes:
 
 ## VIPRS
 
-VIPRS runs **per-phenotype** in multi-phenotype mode (single run in single-phenotype mode). It generates its own GWAS summary statistics from genotype data via `plink2 --glm`, so it needs the GWAS genotype prefix and covariate files rather than a sumstats file:
+VIPRS runs **per-phenotype** in multi-phenotype mode (single run in single-phenotype mode). It accepts GWAS summary statistics from **either** a provided file (recommended when the GWAS genotypes are unavailable) **or** from the GWAS cohort genotypes via `plink2 --glm`.
+
+### Provided-sumstats mode (no GWAS genotypes needed)
+
+`provided_sumstats` expects the pipeline-standard layout (`SNP CHR BP A1 A2 beta beta_se P n_eff` — the same as `prepare_sumstats.R` output and the `summary_stats_file` format above), as a single file or a per-chromosome `chr_*` glob. The runner converts it to VIPRS's native `magenpy` layout using `viprs_custom_sumstats_mapper`, then fits the model. Only the study-sample genotypes (`study_sample`/`bfile_study_sample`) are required for scoring:
+
+```bash
+RUN_VIPRS=true
+provided_sumstats="/path/to/gwas_sumstats.txt"          # single file or chr_* glob
+viprs_sumstats_format="custom"                          # 'custom' = pipeline-standard layout (converted to magenpy)
+viprs_custom_sumstats_mapper="BP=POS,beta=BETA,beta_se=SE,P=PVAL,n_eff=N"
+viprs_custom_sumstats_sep="\t"
+# viprs_gwas_sample_size=31968                          # optional; used if N not in the file
+covariate_file_study_sample="/path/to/study_covar.txt"  # FID IID covariates for viprs_evaluate
+viprs_ref_glob="/projects/standard/gdc/public/prs_methods/ref/ref_viprs/AFR/chr_*"
+```
+
+Any native VIPRS sumstats format (`plink`, `plink2`, `magenpy`, `fastgwa`, ...) can be passed through unchanged by setting `viprs_sumstats_format` to that value.
+
+### Genotype mode (requires GWAS genotypes)
 
 ```bash
 RUN_VIPRS=true
@@ -285,8 +309,9 @@ viprs_ref_glob="/projects/standard/gdc/public/prs_methods/ref/ref_viprs/AFR/chr_
 ```
 
 Notes:
-- The pipeline passes the per-phenotype phenotype file (`${output_path}/gwas/study_sample_pheno.txt`) to `plink2 --glm --pheno` and to `viprs_evaluate`. This assumes the GWAS bfile IIDs match the pipeline phenotype file — true when the study sample is the GWAS cohort.
-- Outputs land in `${output_path}/prs_pipeline/viprs/` (single-pheno) or `${output_path}/prs_pipeline/<PHENO>/viprs/` (multi-pheno): `VIPRS_EM.fit.gz`, `VIPRS_PGS.prs`, `viprs_evaluate_results.eval`.
+- `provided_sumstats` takes precedence over `bfile_gwas_input` if both are set.
+- Genotype mode passes the per-phenotype phenotype file (`${output_path}/gwas/study_sample_pheno.txt`) to `plink2 --glm --pheno` and to `viprs_evaluate`. This assumes the GWAS bfile IIDs match the pipeline phenotype file — true when the study sample is the GWAS cohort.
+- Outputs land in `${output_path}/prs_pipeline/viprs/` (single-pheno) or `${output_path}/prs_pipeline/<PHENO>/viprs/` (multi-pheno): `VIPRS_EM.fit.gz`, `VIPRS_PGS.prs`, `viprs_evaluate_results.eval`. In provided-sumstats mode, the converted magenpy-layout files are under `<viprs_output_dir>/provided_sumstats_converted/`.
 - In test-evaluation mode, `VIPRS_EM.fit.gz` is re-scored on `test_sample` via `viprs_score` and reported under `test_evaluation/`.
 
 ## Input File Formats
