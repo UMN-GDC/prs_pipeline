@@ -274,6 +274,7 @@ path_ref_dir="/projects/standard/gdc/public/prs_methods/ref/ref_PRScsx/1kg_ref"
 Notes:
 - The anc1 inputs (`target_sumstats_file`, `study_sample`) are the pipeline's existing `summary_stats_file`/`study_sample` by default.
 - The raw sumstats format expected by PRS-CSx is `SNP CHR A1 A2 BETA SE <N>` (sample size in the last column). Use the raw GWAS files, **not** the `prepare_sumstats.R` aligned output.
+- `study_sample_anc2` must point to an **existing** PLINK prefix (no extension). If the prefix is missing, the plink2 scoring step fails with `Error: Failed to open .../EUR_simulation_study_sample_train_validate.fam: No such file or directory`. For the simulated EUR cohort the files are split (`EUR_simulation_study_sample_train` / `_val` / `_test`) — there is no combined `train_validate` file.
 - Outputs land in `${output_path}/prs_pipeline/PRScsx/` with R² evaluation per ancestry (`<ANC>_PRS_sscore_Rsqr.txt`).
 - In test-evaluation mode, each `PRScsx_<ANC>_combined_weights.txt` is also scored on `test_sample` and reported under `test_evaluation/`.
 
@@ -312,7 +313,7 @@ Notes:
 - `provided_sumstats` takes precedence over `bfile_gwas_input` if both are set.
 - Genotype mode passes the per-phenotype phenotype file (`${output_path}/gwas/study_sample_pheno.txt`) to `plink2 --glm --pheno` and to `viprs_evaluate`. This assumes the GWAS bfile IIDs match the pipeline phenotype file — true when the study sample is the GWAS cohort.
 - Outputs land in `${output_path}/prs_pipeline/viprs/` (single-pheno) or `${output_path}/prs_pipeline/<PHENO>/viprs/` (multi-pheno): `VIPRS_EM.fit.gz`, `VIPRS_PGS.prs`, `viprs_evaluate_results.eval`. In provided-sumstats mode, the converted magenpy-layout files are under `<viprs_output_dir>/provided_sumstats_converted/`.
-- In test-evaluation mode, `VIPRS_EM.fit.gz` is re-scored on `test_sample` via `viprs_score` and reported under `test_evaluation/`.
+- In test-evaluation mode, `VIPRS_EM.fit.gz` is re-scored on `test_sample` via `viprs_score` and reported under `test_evaluation/`. The `.prs` output (FID IID PRS) is converted to the `FID IID SCORE` profile format by recovering FIDs from the test `.fam`. (A previous column-order bug in this conversion caused `Error: Merge produced 0 rows — FID/IID mismatch between profile, phenotype, and PCA files`; it is fixed in `src/score_test.sh`.)
 
 ## Input File Formats
 

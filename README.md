@@ -228,6 +228,7 @@ Intermediate PLINK logs and temporary files are organized into subdirectories au
 * `provided_sumstats` takes precedence over `bfile_gwas_input` if both are set
 * Phenotype files are generated automatically from provided study population plink files. It is possible to adjust this if desired.
 * Designed for simulated or real genotype data split by ancestry
+* **Test evaluation**: when run through `run_single_ancestry_PRS_pipeline.sh` with `test_sample` set, the VIPRS fit is re-scored on the test sample and evaluated under `test_evaluation/` alongside the other methods.
 
 ## Single Ancestry PRS Pipeline
 A modular SLURM-based pipeline for calculating Polygenic Risk Scores (PRS) using multiple state-of-the-art methods. This tool automates the heavy lifting of data alignment and allows you to run several PRS algortihms in parallel.
@@ -275,6 +276,8 @@ sbatch prs_pipeline/run_single_ancestry_PRS_pipeline.sh -c -l -s -P -C config.tx
 | `-l` | **LDpred2**: Run the LDpred2 algorithm (via `bigsnpr`) |
 | `-s` | **lassosum2**: Run the lassosum2 algorithm (via `bigsnpr`) |
 | `-P` | **PRSice2**: Run PRSice-2. Note: Requires `-c` to be active. |
+| `-x` | **PRS-CSx**: Run joint-ancestry PRS-CSx. Requires `anc1`/`anc2`, `training_sumstats_file`, `study_sample_anc2`, `path_code`, `path_ref_dir`. |
+| `-v` | **VIPRS**: Run VIPRS. Requires `covariate_file_study_sample`, `viprs_ref_glob`, and either `provided_sumstats` (no GWAS genotypes needed) or `bfile_gwas_input`+`covariate_file_gwas`. |
 | `-B` | **Binary**: Use this flag for binary phenotypes (Case/Control). |
 | `-S` | **Skip**: Skip the initial summary stats alignment step (sets `skip_ss_generation=1`). |
 
@@ -299,8 +302,12 @@ Instead of modifying the main script, create a `my_project.conf` file to define 
 | `RUN_LDPRED2` | no | Set `true` to run LDpred2 |
 | `RUN_LASSOSUM2` | no | Set `true` to run lassosum2 |
 | `RUN_PRSice2` | no | Set `true` to run PRSice-2 (requires C+T) |
+| `RUN_PRSCSX` | no | Set `true` to run PRS-CSx (joint-ancestry; see [PRS-CSx](#prs-csx-joint-ancestry-pipeline)). Requires `anc1`, `anc2`, `training_sumstats_file`, `study_sample_anc2`, `path_code`, `path_ref_dir`. `study_sample_anc2` must be an existing PLINK prefix |
+| `RUN_VIPRS` | no | Set `true` to run VIPRS. Requires `covariate_file_study_sample`, `viprs_ref_glob`, and either `provided_sumstats` (provided-sumstats mode; no GWAS genotypes needed) or `bfile_gwas_input`+`covariate_file_gwas` (genotype mode). See [VIPRS PRS Pipeline](#viprs-prs-pipeline) |
 
 When `RUN_*` variables are defined in the config, no CLI method flags are needed on the `sbatch` command.
+
+When `test_sample` (and optionally `test_pca_eigenvec_file`) is set, the pipeline evaluates every trained method on the held-out test data via `src/score_test.sh`, writing PC-adjusted R² results under `output_path/prs_pipeline/test_evaluation/`. This includes PRS-CSx and VIPRS when those methods ran.
 
 Example config:
 
