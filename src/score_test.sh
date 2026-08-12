@@ -351,12 +351,12 @@ if [[ "$ran_viprs" == true ]]; then
     if [[ ! -f "${eval_dir}/VIPRS_test.prs" ]]; then
       echo "[score_test] WARNING: VIPRS scoring produced no .prs file — skipping"
     else
-      # Convert VIPRS .prs (IID PRS) to profile format (FID IID SCORE),
+      # Convert VIPRS .prs (FID IID PRS) to profile format (FID IID SCORE),
       # recovering FID from the test .fam
       echo -e "FID\tIID\tSCORE" > "${eval_dir}/VIPRS.profile"
       awk 'NR==FNR { fid[$2]=$1; next }
            FNR==1 && $1 !~ /^[0-9]/ { next }
-           { print ($1 in fid ? fid[$1] : $1), $1, $2 }' \
+           { print ($2 in fid ? fid[$2] : $1), $2, $3 }' \
         OFS="\t" "${test_bfile}.fam" "${eval_dir}/VIPRS_test.prs" >> "${eval_dir}/VIPRS.profile"
       evaluate "VIPRS" "${eval_dir}/VIPRS"
     fi
