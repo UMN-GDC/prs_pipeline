@@ -197,7 +197,11 @@ RUN_PRSice2=true
 
 ### Method config
 
-The `RUN_CT`, `RUN_LDPRED2`, `RUN_LASSOSUM2`, and `RUN_PRSice2` variables in the config control which methods execute. When these are defined in the config, no CLI flags (`-c -l -s -P`) are needed on the sbatch command.
+The `RUN_CT`, `RUN_LDPRED2`, `RUN_LASSOSUM2`, `RUN_PRSice2`, `RUN_PRSCSX`, and `RUN_VIPRS` variables in the config control which methods execute. When these are defined in the config, no CLI flags (`-c -l -s -P`) are needed on the sbatch command.
+
+**PRS-CSx** (`RUN_PRSCSX=true`) additionally requires `anc1`, `anc2`, `training_sumstats_file`, `study_sample_anc2`, `path_code`, and `path_ref_dir`. The `study_sample_anc2` value must be an **existing PLINK prefix** (no extension) — a typo or a prefix that was never created (e.g. `EUR_simulation_study_sample_train_validate` when only `EUR_simulation_study_sample_train` exists) fails at the plink2 scoring step with `Error: Failed to open ...fam`.
+
+**VIPRS** (`RUN_VIPRS=true`) requires `covariate_file_study_sample`, `viprs_ref_glob`, and either `provided_sumstats` (provided-sumstats mode; no GWAS genotypes needed) or `bfile_gwas_input` + `covariate_file_gwas` (genotype mode).
 
 ## 6. Running the Pipeline
 
@@ -230,6 +234,12 @@ ${output_path}/
     LDpred2/         -- Bayesian PRS (inf + grid)
     lassosum2/       -- Penalized regression
     PRSice2/         -- PRSice-2 results (best, summary, plots, .snps for test scoring)
+    PRScsx/          -- PRS-CSx joint-ancestry (only if RUN_PRSCSX=true)
+                       PRScsx_<ANC>_combined_weights.txt, PRScsx_joint_<ANC>_score.sscore,
+                       <ANC>_PRS_sscore_Rsqr.txt, <ANC>_adj_PRS_sscore_Rsqr.txt
+    viprs/           -- VIPRS (only if RUN_VIPRS=true)
+                       VIPRS_EM.fit.gz, VIPRS_PGS.prs, viprs_evaluate_results.eval
+                       provided_sumstats_converted/ (converted magenpy-layout sumstats)
     logs/            -- PRSice2.log (redirected here)
     test_evaluation/ -- Present only if test_sample was configured
                        <method>_results.txt, <method>_scores.txt
@@ -239,6 +249,8 @@ ${output_path}/
 
 When `test_sample` is set in the config, the pipeline runs `src/score_test.sh` after all training methods complete. It scores the held-out test data using training-derived parameters and computes R² adjusted for PCs.
 
+PRS-CSx and VIPRS test evaluation is included whenever the method ran during training. VIPRS test scoring previously failed with `Error: Merge produced 0 rows — FID/IID mismatch between profile, phenotype, and PCA files` because the `.prs` → profile conversion emitted the wrong columns; this is fixed by looking up FIDs from the test `.fam` (see `src/score_test.sh`).
+
 ### Method-specific scoring
 
 | Method | Approach |
@@ -247,6 +259,8 @@ When `test_sample` is set in the config, the pipeline runs `src/score_test.sh` a
 | **LDpred2** | Weights file `*_weights.txt` (SNP, A1, BETA) applied via PLINK `--score`. Both `inf` and `grid` models evaluated. |
 | **lassosum2** | Same as LDpred2 — PLINK `--score` on `*_weights.txt`. |
 | **PRSice2** | SNP set from PLINK clumping in `run_PRSice2.sh` (`PRSice2_outputs.snps`), best p-value threshold from `.prsice` (max R²). Test data scored via PRSice2 itself (`--no-clump --extract --fastscore --bar-levels --no-regress`) to avoid model selection on test data. Falls back to `.summary` if `.prsice` has no data. |
+| **PRS-CSx** | Each `PRScsx_<ANC>_combined_weights.txt` from `${output_path}/prs_pipeline/PRScsx/` is scored on `test_sample` via plink2 (`--score 2 4 6`). Only the target-ancestry (`test_sample`) weights are evaluated — the anc2 weights are not. |
+| **VIPRS** | `VIPRS_EM.fit.gz` re-scored on `test_sample` via `viprs_score`. The resulting `.prs` (FID IID PRS) is converted to `FID IID SCORE` profile format by looking up FIDs from the test `.fam`, then evaluated with the same PC-adjusted regression. |
 
 ### Output
 

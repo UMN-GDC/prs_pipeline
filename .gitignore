@@ -10,3 +10,4 @@ sample.afreq
 AGENTS.md
 prs_unified_*.out
 *config.txt
+!templates/*config.txt

@@ -9,7 +9,7 @@ The script:
 2. Auto-discovers filesystem paths from the config and binds their top-level directories into the container
 3. Launches `run_single_ancestry_PRS_pipeline.sh` inside the SIF via `singularity exec`
 
-All dependencies (R 4.3.0, bigsnpr, PLINK, PRSice-2, etc.) live inside the container — nothing needs to be installed on the host except Singularity/Apptainer.
+All dependencies (R 4.3.0, bigsnpr, PLINK, PRSice-2, VIPRS, Python, etc.) live inside the container — nothing needs to be installed on the host except Singularity/Apptainer. PRS-CSx and VIPRS run inside the container too; PRS-CSx additionally requires its cloned source repo (`path_code`) and LD reference panels (`path_ref_dir`) to be bind-mounted (auto-detected).
 
 **PRSice-2 test evaluation** differs from C+T/LDpred2/lassosum2: the pipeline applies training-derived parameters (SNP set from PLINK clumping + best p-value threshold from PRSice2 `.prsice` / `.summary`) to test data via PRSice2 itself (`--no-clump --extract --fastscore --bar-levels --no-regress`), rather than re-running PRSice2 threshold search. Threshold is found by column name (`grep("Threshold|R2")`) to handle format variations across PRSice2 versions (`.prsice` has 8 columns: `Pheno Set Threshold R2 P Coefficient Standard.Error Num_SNP`). Falls back to `.summary` if `.prsice` has no data. Uses official PRSice2 scoring workflow and prevents model selection leak from test data.
 
@@ -47,6 +47,8 @@ bash sandbox_singularity_runner.sh --C config.txt -c -l
 | `-P` | Run PRSice-2 *(requires `-c`)* |
 | `-S` | Skip summary statistics alignment (use with caution) |
 | `-B` | Binary phenotype (case/control); omit for quantitative traits |
+| `-x` | Run PRS-CSx (joint-ancestry; run once). Requires `anc1`/`anc2`, `training_sumstats_file`, `study_sample_anc2`, `path_code`, `path_ref_dir` |
+| `-v` | Run VIPRS (single-ancestry; per-phenotype in multi-pheno mode). Requires `covariate_file_study_sample`, `viprs_ref_glob`, and either `bfile_gwas_input`+`covariate_file_gwas` (genotype mode) or `provided_sumstats` (provided-sumstats mode) |
 
 ## Configuration
 
@@ -86,6 +88,24 @@ afreq_file="/path/to/sample.afreq"
 | `RUN_LDPRED2` | no | Set `true` to run LDpred2 |
 | `RUN_LASSOSUM2` | no | Set `true` to run lassosum2 |
 | `RUN_PRSice2` | no | Set `true` to run PRSice-2 (requires C+T) |
+| `RUN_PRSCSX` | no | Set `true` to run PRS-CSx (joint-ancestry, run once). See [PRS-CSx](#prs-csx-joint-ancestry) |
+| `RUN_VIPRS` | no | Set `true` to run VIPRS (per-phenotype in multi-pheno mode). See [VIPRS](#viprs) |
+| `anc1` | for PRS-CSx | Target ancestry (e.g. `AFR`) |
+| `anc2` | for PRS-CSx | Training/reference ancestry (e.g. `EUR`) |
+| `target_sumstats_file` | no | Anc1 GWAS sumstats; defaults to `summary_stats_file` |
+| `training_sumstats_file` | for PRS-CSx | Anc2 GWAS sumstats |
+| `study_sample_anc2` | for PRS-CSx | Anc2 study-sample PLINK prefix (no extension) |
+| `path_code` | for PRS-CSx | Path to cloned PRScsx repo (contains `PRScsx.py`) |
+| `path_ref_dir` | for PRS-CSx | PRS-CSx LD reference panels directory (e.g. 1KG) |
+| `bfile_gwas_input` | for VIPRS (genotype mode) | PLINK prefix whose genotypes are used to generate GWAS sumstats (`plink2 --glm`) |
+| `covariate_file_gwas` | for VIPRS (genotype mode) | Covariate file for the GWAS step (FID IID covariates) |
+| `provided_sumstats` | for VIPRS (provided-sumstats mode) | Path/glob to GWAS summary statistics (single file or `chr_*`). Expects the pipeline-standard layout `SNP CHR BP A1 A2 beta beta_se P n_eff` (same as `prepare_sumstats.R` output). Takes precedence over `bfile_gwas_input` when both are set. No GWAS genotypes required |
+| `viprs_sumstats_format` | for VIPRS | Sumstats format passed to `viprs_fit`. Default `custom` = pipeline-standard layout, converted to VIPRS's native `magenpy` layout via `viprs_custom_sumstats_mapper` before fitting. Any native VIPRS format (`plink`, `plink2`, `magenpy`, `fastgwa`, ...) passes through unchanged |
+| `viprs_custom_sumstats_mapper` | for VIPRS | Column rename map for the pipeline-standard → magenpy conversion (default `BP=POS,beta=BETA,beta_se=SE,P=PVAL,n_eff=N`) |
+| `viprs_custom_sumstats_sep` | for VIPRS | Delimiter of the custom (pipeline-standard) sumstats file (default tab) |
+| `viprs_gwas_sample_size` | for VIPRS | Optional overall GWAS sample size (passed as `--gwas-sample-size`; used if `N` not in the file) |
+| `covariate_file_study_sample` | for VIPRS | Covariate file for evaluation (FID IID covariates) |
+| `viprs_ref_glob` | for VIPRS | Glob for VIPRS LD reference panels (e.g. `.../ref_viprs/AFR/chr_*`) |
 
 ### Config-based method control
 
@@ -97,6 +117,8 @@ RUN_CT=true
 RUN_LDPRED2=true
 RUN_LASSOSUM2=false
 RUN_PRSice2=true
+RUN_PRSCSX=false
+RUN_VIPRS=false
 ```
 
 ## End-to-End Example: Real Data
@@ -234,6 +256,65 @@ via the template wrapper:
 bash templates/sbatch_singlePRS_container.sh /path/to/prs_pipeline my_config.txt
 ```
 
+## PRS-CSx (Joint-Ancestry)
+
+PRS-CSx runs **once** per pipeline invocation (independent of the multi-phenotype loop). It requires a second ancestry's summary stats and study sample plus the PRS-CSx LD reference panels. Example config keys:
+
+```bash
+RUN_PRSCSX=true
+anc1="AFR"
+anc2="EUR"
+target_sumstats_file="/path/to/anc1_gwas.txt"    # defaults to summary_stats_file if empty
+training_sumstats_file="/path/to/anc2_gwas.txt"
+study_sample_anc2="/path/to/anc2_study_sample"   # PLINK prefix (no extension)
+path_code="/projects/standard/gdc/public/prs_methods/scripts/PRScsx"   # cloned PRScsx repo
+path_ref_dir="/projects/standard/gdc/public/prs_methods/ref/ref_PRScsx/1kg_ref"
+```
+
+Notes:
+- The anc1 inputs (`target_sumstats_file`, `study_sample`) are the pipeline's existing `summary_stats_file`/`study_sample` by default.
+- The raw sumstats format expected by PRS-CSx is `SNP CHR A1 A2 BETA SE <N>` (sample size in the last column). Use the raw GWAS files, **not** the `prepare_sumstats.R` aligned output.
+- `study_sample_anc2` must point to an **existing** PLINK prefix (no extension). If the prefix is missing, the plink2 scoring step fails with `Error: Failed to open .../EUR_simulation_study_sample_train_validate.fam: No such file or directory`. For the simulated EUR cohort the files are split (`EUR_simulation_study_sample_train` / `_val` / `_test`) — there is no combined `train_validate` file.
+- Outputs land in `${output_path}/prs_pipeline/PRScsx/` with R² evaluation per ancestry (`<ANC>_PRS_sscore_Rsqr.txt`).
+- In test-evaluation mode, each `PRScsx_<ANC>_combined_weights.txt` is also scored on `test_sample` and reported under `test_evaluation/`.
+
+## VIPRS
+
+VIPRS runs **per-phenotype** in multi-phenotype mode (single run in single-phenotype mode). It accepts GWAS summary statistics from **either** a provided file (recommended when the GWAS genotypes are unavailable) **or** from the GWAS cohort genotypes via `plink2 --glm`.
+
+### Provided-sumstats mode (no GWAS genotypes needed)
+
+`provided_sumstats` expects the pipeline-standard layout (`SNP CHR BP A1 A2 beta beta_se P n_eff` — the same as `prepare_sumstats.R` output and the `summary_stats_file` format above), as a single file or a per-chromosome `chr_*` glob. The runner converts it to VIPRS's native `magenpy` layout using `viprs_custom_sumstats_mapper`, then fits the model. Only the study-sample genotypes (`study_sample`/`bfile_study_sample`) are required for scoring:
+
+```bash
+RUN_VIPRS=true
+provided_sumstats="/path/to/gwas_sumstats.txt"          # single file or chr_* glob
+viprs_sumstats_format="custom"                          # 'custom' = pipeline-standard layout (converted to magenpy)
+viprs_custom_sumstats_mapper="BP=POS,beta=BETA,beta_se=SE,P=PVAL,n_eff=N"
+viprs_custom_sumstats_sep="\t"
+# viprs_gwas_sample_size=31968                          # optional; used if N not in the file
+covariate_file_study_sample="/path/to/study_covar.txt"  # FID IID covariates for viprs_evaluate
+viprs_ref_glob="/projects/standard/gdc/public/prs_methods/ref/ref_viprs/AFR/chr_*"
+```
+
+Any native VIPRS sumstats format (`plink`, `plink2`, `magenpy`, `fastgwa`, ...) can be passed through unchanged by setting `viprs_sumstats_format` to that value.
+
+### Genotype mode (requires GWAS genotypes)
+
+```bash
+RUN_VIPRS=true
+bfile_gwas_input="/path/to/gwas_sample"          # PLINK prefix used to generate sumstats
+covariate_file_gwas="/path/to/gwas_covar.txt"    # FID IID covariates for plink2 --glm
+covariate_file_study_sample="/path/to/study_covar.txt"  # FID IID covariates for viprs_evaluate
+viprs_ref_glob="/projects/standard/gdc/public/prs_methods/ref/ref_viprs/AFR/chr_*"
+```
+
+Notes:
+- `provided_sumstats` takes precedence over `bfile_gwas_input` if both are set.
+- Genotype mode passes the per-phenotype phenotype file (`${output_path}/gwas/study_sample_pheno.txt`) to `plink2 --glm --pheno` and to `viprs_evaluate`. This assumes the GWAS bfile IIDs match the pipeline phenotype file — true when the study sample is the GWAS cohort.
+- Outputs land in `${output_path}/prs_pipeline/viprs/` (single-pheno) or `${output_path}/prs_pipeline/<PHENO>/viprs/` (multi-pheno): `VIPRS_EM.fit.gz`, `VIPRS_PGS.prs`, `viprs_evaluate_results.eval`. In provided-sumstats mode, the converted magenpy-layout files are under `<viprs_output_dir>/provided_sumstats_converted/`.
+- In test-evaluation mode, `VIPRS_EM.fit.gz` is re-scored on `test_sample` via `viprs_score` and reported under `test_evaluation/`. The `.prs` output (FID IID PRS) is converted to the `FID IID SCORE` profile format by recovering FIDs from the test `.fam`. (A previous column-order bug in this conversion caused `Error: Merge produced 0 rows — FID/IID mismatch between profile, phenotype, and PCA files`; it is fixed in `src/score_test.sh`.)
+
 ## Input File Formats
 
 All input files are tab-separated (`.tsv`). Headers are **required** (auto-detected and prepended for `phenotype_info_file`; see below).
@@ -340,6 +421,11 @@ output_path/
     LDpred2/         -- Bayesian PRS (infinitesimal + grid models)
     lassosum2/       -- Penalized regression grid results
     PRSice2/         -- PRSice-2 outputs (best, summary, plots, .snps for test scoring)
+    PRScsx/          -- PRS-CSx joint-ancestry (only if RUN_PRSCSX)
+                       PRScsx_<ANC>_combined_weights.txt, PRScsx_joint_<ANC>_score.sscore,
+                       <ANC>_PRS_sscore_Rsqr.txt, <ANC>_adj_PRS_sscore_Rsqr.txt
+    viprs/           -- VIPRS (only if RUN_VIPRS; under <PHENO>/ in multi-pheno mode)
+                       VIPRS_EM.fit.gz, VIPRS_PGS.prs, viprs_evaluate_results.eval
     logs/            -- PRSice2.log (redirected here; last 50 lines on failure)
     test_evaluation/ -- Present only if test_sample was configured
                        <method>_results.txt, <method>_scores.txt
@@ -348,6 +434,8 @@ output_path/
 **Multi-phenotype** adds a phenotype-name subdirectory: `${output_path}/prs_pipeline/<PHENO_NAME>/<METHOD>/`.
 
 **CPU note:** the sandbox runner Slurm header requests **4 CPUs** while the pipeline defaults to `ncores=16`. Set `ncores` in your config to match `--cpus-per-task` (e.g., `ncores=4`) to avoid CPU oversubscription.
+
+**Walltime note:** PRS-CSx and VIPRS are heavier than the single-ancestry methods — standalone they request 5h/12h respectively (VIPRS runs a per-chromosome `plink2 --glm` GWAS internally). The sandbox header defaults to **20h**, which may be tight if all six methods run together. Override the Slurm header via `templates/sbatch_singlePRS_container.sh` (16c/64g/6h) or bump the header in `sandbox_singularity_runner.sh` as needed.
 
 ## Sandbox vs. Production Runner
 

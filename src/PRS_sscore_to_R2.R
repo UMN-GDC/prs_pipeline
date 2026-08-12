@@ -1,5 +1,4 @@
 # Load necessary library
-.libPaths("/home/gdc/public/Ref/R")
 suppressMessages(library(data.table))
 
 #!/usr/bin/env Rscript
