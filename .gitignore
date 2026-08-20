@@ -1,7 +1,7 @@
 singleprs_latest.sif
 singleprs_version2.sif
 prspipeline_latest.sif
-singlePRSHelper.sif
+singleprshelper_latest.sif
 envs/build.out
 temp_ld/
 temp_ld_lassosum/

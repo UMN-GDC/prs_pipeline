@@ -64,6 +64,9 @@ RUN_PRSice2=true
 # viprs_ref_glob="/projects/standard/gdc/public/prs_methods/ref/ref_viprs/AFR/chr_*"  # Download LD reference panels first
 
 # --- PROSPER (joint-ancestry; runs ONCE, after the phenotype loop) ---
+# Note: PROSPER requires a helper Singularity image. Pull it and place it in the
+# same directory as the prs_pipeline repo:
+#   apptainer pull oras://ghcr.io/mainsqu33ze/gdcgenomicsqc/singleprshelper:latest
 # RUN_PROSPER=false
 # prosper_package="/path/to/PROSPER"                     # Path to PROSPER R package directory (required)
 # prosper_training_sumstats="/path/to/EUR_gwas.txt"      # GWAS sumstats for training/reference ancestry (required; format: rsid chr a1 a0 beta beta_se n_eff)

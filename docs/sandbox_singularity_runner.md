@@ -331,7 +331,17 @@ Notes:
 
 ## PROSPER (Joint-Ancestry)
 
-PROSPER runs **once** after the phenotype loop (not per-phenotype). It requires external summary statistics for both training and target ancestries, plus a phenotype file. Example config keys:
+PROSPER runs **once** after the phenotype loop (not per-phenotype). It requires external summary statistics for both training and target ancestries, plus a phenotype file.
+
+### Helper Singularity Image
+
+PROSPER requires a helper container image. Pull it and place it in the same directory as your cloned `prs_pipeline` repository:
+
+```bash
+apptainer pull oras://ghcr.io/mainsqu33ze/gdcgenomicsqc/singleprshelper:latest
+```
+
+### Config Keys
 
 ```bash
 RUN_PROSPER=true
@@ -348,6 +358,7 @@ Notes:
 - PROSPER requires both training and target ancestry summary statistics in the format: `rsid chr a1 a0 beta beta_se n_eff`
 - The `phenotype_info_file` is required for PROSPER (unlike other methods which can use `.fam` file phenotypes)
 - PROSPER runs ONCE after the phenotype loop, not per-phenotype in multi-phenotype mode
+- The `singleprshelper` `.sif` file must be in the same directory as `path_repo` (the cloned `prs_pipeline` repo)
 - Outputs land in `${output_path}/prs_pipeline/prosper/` with R² evaluation
 - Requires R packages: `dplyr`, `stringr`, `glmnet`, `survival`, `SuperLearner`
 

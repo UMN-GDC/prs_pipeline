@@ -9,7 +9,7 @@
 #SBATCH --job-name PROSPER
 
 # Runs PROSPER (multi-ancestry PRS with penalized regression + ensemble learning)
-# inside the singlePRSHelper.sif container. Requires a shell-readable config file.
+# inside the singleprshelper_latest.sif container. Requires a shell-readable config file.
 
 set -eu
 
@@ -79,7 +79,7 @@ usage() {
 Usage: $0 --c PATH
 
 Runs PROSPER (lassosum2 -> PROSPER.R -> tuning_testing.R) inside the
-singlePRSHelper.sif container. Requires a shell-readable config file.
+singleprshelper_latest.sif container. Requires a shell-readable config file.
 
 Config variables:
   study_sample                 PLINK prefix for the TARGET ancestry study sample

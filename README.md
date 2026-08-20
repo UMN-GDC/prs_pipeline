@@ -433,6 +433,11 @@ The original toolset can be found at [PROSPER](https://github.com/Genomicsplaza/
 - PROSPER R package (installed via `prosper_package` config variable)
 - PLINK 2 (for scoring)
 - Conda environment or container containing R dependencies
+- **Helper Singularity image** (for running PROSPER inside the container):
+```bash
+apptainer pull oras://ghcr.io/mainsqu33ze/gdcgenomicsqc/singleprshelper:latest
+```
+Move the resulting `.sif` file to the directory where the `prs_pipeline` GitHub repository is cloned (i.e., the same directory as `path_repo`).
 
 **Important PROSPER Config Variables:**
 - `prosper_package`: Path to PROSPER R package directory (required)

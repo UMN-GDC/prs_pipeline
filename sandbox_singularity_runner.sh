@@ -126,7 +126,7 @@ if [[ "${RUN_PROSPER:-false}" == true ]]; then
     prosper_tuning_fraction="${prosper_tuning_fraction:-0.7}"
     prosper_split_seed="${prosper_split_seed:-42}"
     prosper_ncores="${prosper_ncores:-5}"
-    _prosper_sif="${path_repo}/singlePRSHelper.sif"
+    _prosper_sif="${path_repo}/singleprshelper_latest.sif"
     _main_sif="${path_repo}/prsv2_latest.sif"
 
     # Extract plink2 (static binary) from prsv2_latest.sif to a host-accessible path

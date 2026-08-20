@@ -76,7 +76,7 @@ prosper_target_anc=""           # Required: ancestry label for target (e.g. AFR)
 prosper_tuning_fraction=0.7     # Fraction of study_sample for tuning (remainder = validation)
 prosper_split_seed=42           # Seed for reproducible random sample split
 prosper_ncores=5                # Cores for PROSPER R scripts
-prosper_sif="${path_repo}/singlePRSHelper.sif"  # Path to PROSPER container
+prosper_sif="${path_repo}/singleprshelper_latest.sif"  # Path to PROSPER container
 
 # --- Environment ---
 # (Environment loaded via Singularity container - conda activation removed)
