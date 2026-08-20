@@ -271,6 +271,13 @@ path_code="/projects/standard/gdc/public/prs_methods/scripts/PRScsx"   # cloned 
 path_ref_dir="/projects/standard/gdc/public/prs_methods/ref/ref_PRScsx/1kg_ref"
 ```
 
+**Prerequisites:**
+- Clone PRS-CSx repository: `git clone https://github.com/getian107/PRScsx`
+- Download LD reference panels: Follow instructions in [PRS-CSx README](https://github.com/getian107/PRScsx/blob/master/README.md)
+- Ensure `path_code` points to the cloned repository (contains `PRScsx.py`)
+- Ensure `path_ref_dir` points to the downloaded LD reference panels
+- `anc1`/`anc2` must be super populations: AFR, AMR, EAS, EUR, SAS
+
 Notes:
 - The anc1 inputs (`target_sumstats_file`, `study_sample`) are the pipeline's existing `summary_stats_file`/`study_sample` by default.
 - The raw sumstats format expected by PRS-CSx is `SNP CHR A1 A2 BETA SE <N>` (sample size in the last column). Use the raw GWAS files, **not** the `prepare_sumstats.R` aligned output.
@@ -281,6 +288,13 @@ Notes:
 ## VIPRS
 
 VIPRS runs **per-phenotype** in multi-phenotype mode (single run in single-phenotype mode). It accepts GWAS summary statistics from **either** a provided file (recommended when the GWAS genotypes are unavailable) **or** from the GWAS cohort genotypes via `plink2 --glm`.
+
+### Prerequisites
+
+- Download VIPRS LD reference panels following [VIPRS documentation](https://shz9.github.io/viprs/download_ld/)
+- Ensure `viprs_ref_glob` points to the downloaded LD reference panels (e.g., `/path/to/ref_viprs/AFR/chr_*`)
+- For provided-sumstats mode: ensure summary statistics are in pipeline-standard layout (`SNP CHR BP A1 A2 beta beta_se P n_eff`)
+- For genotype mode: ensure PLINK genotype files are available for the GWAS cohort
 
 ### Provided-sumstats mode (no GWAS genotypes needed)
 
@@ -314,6 +328,28 @@ Notes:
 - Genotype mode passes the per-phenotype phenotype file (`${output_path}/gwas/study_sample_pheno.txt`) to `plink2 --glm --pheno` and to `viprs_evaluate`. This assumes the GWAS bfile IIDs match the pipeline phenotype file — true when the study sample is the GWAS cohort.
 - Outputs land in `${output_path}/prs_pipeline/viprs/` (single-pheno) or `${output_path}/prs_pipeline/<PHENO>/viprs/` (multi-pheno): `VIPRS_EM.fit.gz`, `VIPRS_PGS.prs`, `viprs_evaluate_results.eval`. In provided-sumstats mode, the converted magenpy-layout files are under `<viprs_output_dir>/provided_sumstats_converted/`.
 - In test-evaluation mode, `VIPRS_EM.fit.gz` is re-scored on `test_sample` via `viprs_score` and reported under `test_evaluation/`. The `.prs` output (FID IID PRS) is converted to the `FID IID SCORE` profile format by recovering FIDs from the test `.fam`. (A previous column-order bug in this conversion caused `Error: Merge produced 0 rows — FID/IID mismatch between profile, phenotype, and PCA files`; it is fixed in `src/score_test.sh`.)
+
+## PROSPER (Joint-Ancestry)
+
+PROSPER runs **once** after the phenotype loop (not per-phenotype). It requires external summary statistics for both training and target ancestries, plus a phenotype file. Example config keys:
+
+```bash
+RUN_PROSPER=true
+prosper_package="/path/to/PROSPER"                     # Path to PROSPER R package directory
+prosper_training_sumstats="/path/to/EUR_gwas.txt"      # GWAS sumstats for training ancestry (format: rsid chr a1 a0 beta beta_se n_eff)
+prosper_target_sumstats="/path/to/AFR_gwas.txt"        # GWAS sumstats for target ancestry (same format)
+prosper_training_anc="EUR"                              # Training ancestry label
+prosper_target_anc="AFR"                                # Target ancestry (must match study_sample ancestry)
+study_sample_anc2="/path/to/EUR_study_sample"           # PLINK prefix for training ancestry samples
+phenotype_info_file="/path/to/phenotypes.txt"           # External phenotype file (FID IID value)
+```
+
+Notes:
+- PROSPER requires both training and target ancestry summary statistics in the format: `rsid chr a1 a0 beta beta_se n_eff`
+- The `phenotype_info_file` is required for PROSPER (unlike other methods which can use `.fam` file phenotypes)
+- PROSPER runs ONCE after the phenotype loop, not per-phenotype in multi-phenotype mode
+- Outputs land in `${output_path}/prs_pipeline/prosper/` with R² evaluation
+- Requires R packages: `dplyr`, `stringr`, `glmnet`, `survival`, `SuperLearner`
 
 ## Input File Formats
 

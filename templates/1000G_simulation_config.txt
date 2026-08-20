@@ -35,3 +35,13 @@ provided_sumstats="${output_path}/gwas/CT_PRSice2_summary_stat_file.txt"
 covariate_file_study_sample="/projects/standard/gdc/public/prs_methods/data/simulated_1000G/prs_pipeline/viprs/study_sample_covar.txt"
 viprs_ref_glob="/projects/standard/gdc/public/prs_methods/ref/ref_viprs/AFR/chr_*"
 # optional: viprs_gwas_sample_size=300
+
+# --- PROSPER (joint-ancestry; runs ONCE, after the phenotype loop) ---
+# RUN_PROSPER=false
+# prosper_training_sumstats="/projects/standard/gdc/public/prs_methods/data/simulated_1000G/gwas/training_sumstats.txt"
+# prosper_training_anc="EUR"
+# prosper_target_anc="AFR"
+# study_sample_anc2="/projects/standard/gdc/public/prs_methods/data/simulated_1000G/anc2_plink_files/EUR_simulation_study_sample_train"
+# prosper_tuning_fraction=0.7
+# prosper_split_seed=42
+# prosper_ncores=5

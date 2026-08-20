@@ -15,9 +15,9 @@ export SINGULARITY_TMPDIR=/scratch.global/baron063/PRS/apptainer_build_tmp
 export APPTAINER_CACHEDIR=/scratch.global/baron063/PRS/apptainer_build_tmp
 export SINGULARITY_CACHEDIR=/scratch.global/baron063/PRS/apptainer_build_tmp
 
-#apptainer build --fakeroot ancNreport.sif ancNreport.def # takes ~ 40 mins
+apptainer build --fakeroot singlePRSHelper.sif singlePRSHelper.def
 # apptainer build --fakeroot singlePRS.sif singlePRS.def # takes ~ 40 mins
-apptainer build --fakeroot multiPRS.sif multiPRS.def # takes ~ 180+ mins
+#apptainer build --fakeroot multiPRS.sif multiPRS.def # takes ~ 180+ mins
 
 # 4. Optional: Clean up the temporary build files after success
 # rm -rf $BUILD_DIR

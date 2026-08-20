@@ -25,6 +25,7 @@ Optional:
   --ran-prsice2 <true/false> Whether PRSice2 was run (default: false)
   --ran-prscsx <true/false> Whether PRS-CSx was run (default: false)
   --ran-viprs <true/false> Whether VIPRS was run (default: false)
+  --ran-prosper <true/false> Whether PROSPER was run (default: false)
   -h, --help                Show this help
 EOF
   exit 1
@@ -44,6 +45,7 @@ ran_lassosum2=false
 ran_prsice2=false
 ran_prscsx=false
 ran_viprs=false
+ran_prosper=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -60,6 +62,7 @@ while [[ $# -gt 0 ]]; do
     --ran-prsice2)    ran_prsice2="$2";    shift 2 ;;
     --ran-prscsx)     ran_prscsx="$2";     shift 2 ;;
     --ran-viprs)      ran_viprs="$2";      shift 2 ;;
+    --ran-prosper)    ran_prosper="$2";    shift 2 ;;
     -h|--help)        usage ;;
     *) echo "Unknown option: $1"; usage ;;
   esac
@@ -359,6 +362,31 @@ if [[ "$ran_viprs" == true ]]; then
            { print ($2 in fid ? fid[$2] : $1), $2, $3 }' \
         OFS="\t" "${test_bfile}.fam" "${eval_dir}/VIPRS_test.prs" >> "${eval_dir}/VIPRS.profile"
       evaluate "VIPRS" "${eval_dir}/VIPRS"
+    fi
+  fi
+fi
+
+# --- PROSPER ---
+if [[ "$ran_prosper" == true ]]; then
+  echo "[score_test] Evaluating PROSPER on test data..."
+  prosper_prs=$(find "${train_out_dir}/PROSPER" -name "PROSPER_prs_file.txt" -path "*/after_ensemble_*" 2>/dev/null | head -1)
+  if [[ -z "$prosper_prs" || ! -f "$prosper_prs" ]]; then
+    echo "[score_test] WARNING: PROSPER PRS weights not found in ${train_out_dir}/PROSPER/after_ensemble_*/PROSPER_prs_file.txt — skipping"
+  else
+    # PROSPER_prs_file.txt columns: rsid, a1, a0, weight (with header)
+    # Convert to plink --score format: SNP A1 weight
+    awk 'NR==1 {print "SNP", "A1", "weight"; next} {print $1, $2, $4}' OFS="\t" "$prosper_prs" \
+      > "${eval_dir}/PROSPER.weights"
+    n_weights=$(wc -l < "${eval_dir}/PROSPER.weights")
+    if [[ "$n_weights" -le 1 ]]; then
+      echo "[score_test] WARNING: PROSPER PRS file has no SNP weights (${prosper_prs}) — skipping"
+    else
+      echo "[score_test]   Using PROSPER weights: $prosper_prs (${n_weights} SNPs)"
+      plink --bfile "$test_bfile" \
+        --score "${eval_dir}/PROSPER.weights" 1 2 3 header \
+        --allow-no-sex \
+        --out "${eval_dir}/PROSPER"
+      evaluate "PROSPER" "${eval_dir}/PROSPER"
     fi
   fi
 fi

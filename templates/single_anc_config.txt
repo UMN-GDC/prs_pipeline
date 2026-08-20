@@ -30,13 +30,14 @@ RUN_PRSice2=true
 
 # --- PRS-CSx (joint-ancestry; run once after the phenotype pipeline) ---
 # RUN_PRSCSX=false
-# anc1="AFR"                                  # Target ancestry
-# anc2="EUR"                                  # Training/reference ancestry
+# anc1="AFR"                                  # Target ancestry (must be super population: AFR, AMR, EAS, EUR, SAS)
+# anc2="EUR"                                  # Training/reference ancestry (must be super population)
 # target_sumstats_file="${summary_stats_file}" # Anc1 GWAS (defaults to summary_stats_file)
-# training_sumstats_file="/path/to/anc2_gwas.txt"  # Anc2 GWAS (required for PRS-CSx)
-# study_sample_anc2="/path/to/anc2_study_sample"   # Anc2 PLINK prefix (required for PRS-CSx)
-# path_code="/projects/standard/gdc/public/prs_methods/scripts/PRScsx"  # Cloned PRScsx repo
-# path_ref_dir="/projects/standard/gdc/public/prs_methods/ref/ref_PRScsx/1kg_ref"
+# training_sumstats_file="/path/to/anc2_gwas.txt"  # Anc2 GWAS (required; format: SNP CHR A1 A2 BETA SE N)
+# study_sample_anc2="/path/to/anc2_study_sample"   # Anc2 PLINK prefix (required; must exist)
+# path_code="/projects/standard/gdc/public/prs_methods/scripts/PRScsx"  # Cloned PRScsx repo (contains PRScsx.py)
+# path_ref_dir="/projects/standard/gdc/public/prs_methods/ref/ref_PRScsx/1kg_ref"  # Downloaded LD reference panels
+# path_db_dir="/path/to/prs_csx/db"  # Optional: PRS-CSx database directory
 
 # --- VIPRS (single-ancestry; per-phenotype in multi-pheno mode) ---
 # VIPRS accepts GWAS sumstats from EITHER a provided file (preferred when you
@@ -60,4 +61,17 @@ RUN_PRSice2=true
 #
 # Both options require the study-sample covariate file + LD reference panels:
 # covariate_file_study_sample="/path/to/study_covar.txt"  # Covariates for evaluation (FID IID covariates)
-# viprs_ref_glob="/projects/standard/gdc/public/prs_methods/ref/ref_viprs/AFR/chr_*"
+# viprs_ref_glob="/projects/standard/gdc/public/prs_methods/ref/ref_viprs/AFR/chr_*"  # Download LD reference panels first
+
+# --- PROSPER (joint-ancestry; runs ONCE, after the phenotype loop) ---
+# RUN_PROSPER=false
+# prosper_package="/path/to/PROSPER"                     # Path to PROSPER R package directory (required)
+# prosper_training_sumstats="/path/to/EUR_gwas.txt"      # GWAS sumstats for training/reference ancestry (required; format: rsid chr a1 a0 beta beta_se n_eff)
+# prosper_target_sumstats="/path/to/AFR_gwas.txt"        # GWAS sumstats for target ancestry (required; format: same as training)
+# prosper_training_anc="EUR"                              # Training/reference ancestry label
+# prosper_target_anc="AFR"                                # Target ancestry (must match study_sample ancestry)
+# study_sample_anc2="/path/to/EUR_study_sample"           # PLINK prefix for training/reference ancestry samples (required)
+# phenotype_info_file="/path/to/phenotypes.txt"           # External phenotype file (FID IID value; required for PROSPER)
+# prosper_tuning_fraction=0.7                             # Fraction of study_sample for tuning (rest = validation)
+# prosper_split_seed=42                                   # Seed for reproducible sample split
+# prosper_ncores=5                                        # Cores for PROSPER R scripts

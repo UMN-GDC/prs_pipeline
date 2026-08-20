@@ -1,0 +1,23 @@
+name: singlePRSHelper
+channels:
+  - bioconda
+  - r
+  - conda-forge
+  - nodefaults
+  - dnachun
+dependencies:
+  - r-base=4.3.0
+  - r-prosper
+  - r-optparse
+  - r-bigreadr
+  - r-readr
+  - r-stringr
+  - r-caret
+  - r-rcpp
+  - r-rcpparmadillo
+  - r-inline
+  - r-domc
+  - r-foreach
+  - r-superlearner
+  - r-glmnet
+  - r-mass

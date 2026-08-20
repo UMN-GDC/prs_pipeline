@@ -46,6 +46,15 @@ At a high level the pipeline:
 source /projects/standard/gdc/public/envs/load_miniconda3.sh
 ```
 
+**Important PRS-CSx Config Variables:**
+- `path_code`: Path to cloned PRS-CSx repository (contains `PRScsx.py`)
+- `path_ref_dir`: Path to downloaded LD reference panels (e.g., 1KG)
+- `path_db_dir`: (Optional) Path to PRS-CSx database directory
+- `anc1`/`anc2`: Target and training ancestries (must be super populations: AFR, AMR, EAS, EUR, SAS)
+- `training_sumstats_file`: GWAS summary stats for training ancestry (required)
+- `study_sample_anc2`: PLINK prefix for training ancestry samples (must exist)
+- `target_sumstats_file`: GWAS summary stats for target ancestry (defaults to `summary_stats_file`)
+
 ### Usage
 ```bash
 sbatch run_PRScsx.sh \
@@ -160,7 +169,13 @@ At a high level, the script:
 - PLINK 2 (only for genotype mode)
 - VIPRS (`viprs_fit`, `viprs_score`, `viprs_evaluate`)
 - Conda environment or container containing VIPRS
-- LD reference panels for VIPRS
+- LD reference panels for VIPRS (download following [VIPRS documentation](https://shz9.github.io/viprs/download_ld/))
+
+**Important VIPRS Config Variables:**
+- `covariate_file_study_sample`: Covariate file for evaluation (FID IID covariates)
+- `viprs_ref_glob`: Glob pattern for LD reference panels (e.g., `/path/to/ref_viprs/AFR/chr_*`)
+- Either `provided_sumstats` (recommended when GWAS genotypes unavailable) OR `bfile_gwas_input` + `covariate_file_gwas` (genotype mode)
+- `viprs_sumstats_format`: Format of summary statistics (default: `custom` for pipeline-standard layout)
 
 The script loads the environment using:
 ```bash
@@ -404,7 +419,33 @@ The following methods are implemented in this pipeline. If you use these results
 ## CTSLEB
 * CTSLEB - plink files are together for anc1 and anc2, They are separated for summary statitics and reference panels. 
 
-## Prosper
-* prosper - plink files are together for anc1 and anc2
+## PROSPER PRS Pipeline
+
+This script runs a **PROSPER-based polygenic risk score (PRS) pipeline** on an HPC system using Slurm. PROSPER fits a joint-ancestry PRS model, computes PRS scores in a study sample, and evaluates predictive performance. It requires external summary statistics for both training and target ancestries.
+
+The original toolset can be found at [PROSPER](https://github.com/Genomicsplaza/PROSPER).
+
+### Requirements
+
+- Slurm-enabled HPC environment
+- Bash
+- R (with packages: `dplyr`, `stringr`, `glmnet`, `survival`, `SuperLearner`)
+- PROSPER R package (installed via `prosper_package` config variable)
+- PLINK 2 (for scoring)
+- Conda environment or container containing R dependencies
+
+**Important PROSPER Config Variables:**
+- `prosper_package`: Path to PROSPER R package directory (required)
+- `prosper_training_sumstats`: GWAS summary stats for training ancestry (required; format: `rsid chr a1 a0 beta beta_se n_eff`)
+- `prosper_target_sumstats`: GWAS summary stats for target ancestry (required; format: same as training)
+- `study_sample_anc2`: PLINK prefix for training ancestry samples (required)
+- `phenotype_info_file`: External phenotype file (FID IID value; required for PROSPER)
+- `prosper_training_anc`: Training ancestry label (default: "EUR")
+- `prosper_target_anc`: Target ancestry label (default: "AFR")
+- `prosper_tuning_fraction`: Fraction of study sample for tuning (default: 0.7)
+- `prosper_split_seed`: Seed for reproducible sample split (default: 42)
+- `prosper_ncores`: Cores for PROSPER R scripts (default: 5)
+
+**Note:** PROSPER runs ONCE after the phenotype loop (not per-phenotype). It requires both training and target ancestry data.
 
 # Single ancestry PRS modules

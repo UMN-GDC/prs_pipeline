@@ -16,6 +16,7 @@ RUN_LASSOSUM2=false
 RUN_PRSice2=false
 RUN_PRSCSX=false
 RUN_VIPRS=false
+RUN_PROSPER=false
 
 # Paths (Consolidated)
 summary_stats_file="/projects/standard/gdc/public/prs_methods/data/Phenotypes/updated_summary_stats/updated_phenocode-aseg_lh_volume_Hippocampus.tsv"
@@ -63,6 +64,20 @@ viprs_custom_sumstats_mapper="BP=POS,beta=BETA,beta_se=SE,P=PVAL,n_eff=N"  # Col
 viprs_custom_sumstats_sep="\t"   # Delimiter of the custom (pipeline-standard) sumstats file
 viprs_gwas_sample_size=""        # Optional: overall GWAS sample size (used if N not in the file)
 
+# --- PROSPER parameters ---
+# PROSPER is a multi-ancestry method. Requires a training/reference ancestry
+# (with its own GWAS sumstats and sample files) and the target ancestry
+# (the study_sample in this pipeline, which gets split into tuning + validation).
+prosper_package="/projects/standard/gdc/public/prs_methods/scripts/PROSPER"
+prosper_training_sumstats=""    # Required: GWAS sumstats for training/reference ancestry (PROSPER format: rsid chr a1 a0 beta beta_se n_eff)
+prosper_target_sumstats=""      # Optional: target ancestry sumstats (defaults to summary_stats_file if empty)
+prosper_training_anc=""         # Required: ancestry label for training (e.g. EUR)
+prosper_target_anc=""           # Required: ancestry label for target (e.g. AFR)
+prosper_tuning_fraction=0.7     # Fraction of study_sample for tuning (remainder = validation)
+prosper_split_seed=42           # Seed for reproducible random sample split
+prosper_ncores=5                # Cores for PROSPER R scripts
+prosper_sif="${path_repo}/singlePRSHelper.sif"  # Path to PROSPER container
+
 # --- Environment ---
 # (Environment loaded via Singularity container - conda activation removed)
 
@@ -93,11 +108,12 @@ usage() {
     echo "  -B    Include if you are using a binary phenotype."
     echo "  -x    Run PRS-CSx (joint-ancestry). Requires anc1/anc2, training_sumstats_file, study_sample_anc2, path_code, path_ref_dir."
     echo "  -v    Run VIPRS. Requires covariate_file_study_sample, viprs_ref_glob, and either bfile_gwas_input+covariate_file_gwas (genotype mode) or provided_sumstats (provided-sumstats mode)."
+    echo "  -E    Run PROSPER (joint-ancestry). Requires prosper_training_sumstats, study_sample_anc2, prosper_training_anc, prosper_target_anc."
     exit 1
 }
 
 # --- Arg Parser ---
-while getopts "C:clsPSBvx" opt; do
+while getopts "C:clsPSBvx E" opt; do
     case "$opt" in
         C) ;; # Handled in pre-load step
         c) RUN_CT=true ;;
@@ -108,11 +124,12 @@ while getopts "C:clsPSBvx" opt; do
         B) binary_flag=T ;;
         x) RUN_PRSCSX=true ;;
         v) RUN_VIPRS=true ;;
+        E) RUN_PROSPER=true ;;
         *) usage ;;
     esac
 done
 
-if [[ "$RUN_CT" == false && "$RUN_LDPRED2" == false && "$RUN_LASSOSUM2" == false && "$RUN_PRSice2" == false && "$RUN_PRSCSX" == false && "$RUN_VIPRS" == false ]]; then
+if [[ "$RUN_CT" == false && "$RUN_LDPRED2" == false && "$RUN_LASSOSUM2" == false && "$RUN_PRSice2" == false && "$RUN_PRSCSX" == false && "$RUN_VIPRS" == false && "$RUN_PROSPER" == false ]]; then
     usage
 fi
 
@@ -128,6 +145,21 @@ if [[ "$RUN_VIPRS" == true ]]; then
     fi
     if [[ -z "$viprs_ref_glob" ]]; then
         echo "Error: RUN_VIPRS requires 'viprs_ref_glob' to be set (e.g. .../ref_viprs/AFR/chr_*)." >&2
+        exit 1
+    fi
+fi
+
+if [[ "$RUN_PROSPER" == true ]]; then
+    if [[ -z "$prosper_training_sumstats" ]]; then
+        echo "Error: RUN_PROSPER requires 'prosper_training_sumstats' to be set (GWAS sumstats for training/reference ancestry)." >&2
+        exit 1
+    fi
+    if [[ -z "$prosper_training_anc" || -z "$prosper_target_anc" ]]; then
+        echo "Error: RUN_PROSPER requires 'prosper_training_anc' and 'prosper_target_anc' to be set." >&2
+        exit 1
+    fi
+    if [[ -z "$study_sample_anc2" ]]; then
+        echo "Error: RUN_PROSPER requires 'study_sample_anc2' (PLINK prefix for training/reference ancestry samples)." >&2
         exit 1
     fi
 fi
@@ -378,7 +410,8 @@ EOF
             --ran-lassosum2 "$RUN_LASSOSUM2" \
             --ran-prsice2 "$RUN_PRSice2" \
             --ran-prscsx "$RUN_PRSCSX" \
-            --ran-viprs "$RUN_VIPRS"
+            --ran-viprs "$RUN_VIPRS" \
+            --ran-prosper "$RUN_PROSPER"
         echo "[$(date)] $tag Test evaluation complete."
     fi
 
@@ -509,4 +542,46 @@ prs_pipeline=${path_repo}
 EOF
     bash "${path_repo}/src/run_PRScsx.sh" --c "$PRSCSX_CONFIG"
     echo "[$(date)] PRS-CSx Pipeline complete."
+fi
+
+# ===================================================================
+# JOINT-ANCESTRY PROSPER
+# NOTE: When running inside a Singularity container (via
+# sandbox_singularity_runner.sh), PROSPER is submitted as a separate
+# SLURM job by the wrapper script to avoid nested singularity calls.
+# This block only runs when the pipeline is invoked directly on the
+# host (not inside a container).
+# ===================================================================
+if [[ "$RUN_PROSPER" == true ]]; then
+    if command -v singularity &>/dev/null; then
+        echo "[$(date)] Starting PROSPER Pipeline (joint-ancestry)..."
+        PROSPER_CONFIG="${output_path}/prs_pipeline/PROSPER/temp/PROSPER_temp_config.txt"
+        mkdir -p "$(dirname "$PROSPER_CONFIG")"
+        cat <<EOF > "$PROSPER_CONFIG"
+prosper_package=${prosper_package}
+study_sample=${study_sample}
+summary_stats_file=${summary_stats_file}
+prosper_training_sumstats=${prosper_training_sumstats}
+prosper_target_sumstats=${prosper_target_sumstats:-}
+prosper_training_anc=${prosper_training_anc}
+prosper_target_anc=${prosper_target_anc}
+study_sample_anc2=${study_sample_anc2}
+prosper_tuning_fraction=${prosper_tuning_fraction}
+prosper_split_seed=${prosper_split_seed}
+prosper_ncores=${prosper_ncores}
+output_path=${output_path}
+path_plink2=plink2
+phenotype_info_file=${output_path}/gwas/study_sample_pheno.txt
+EOF
+        singularity exec \
+            --bind "/projects:/projects" \
+            --bind "/scratch.global:/scratch.global" \
+            --bind "/tmp:/tmp" \
+            --pwd "${path_repo}" \
+            "${prosper_sif}" \
+            bash "${path_repo}/src/run_PROSPER.sh" --c "$PROSPER_CONFIG"
+        echo "[$(date)] PROSPER Pipeline complete."
+    else
+        echo "[$(date)] PROSPER: singularity not found — skipping (expected when running inside a container; wrapper will handle it)."
+    fi
 fi

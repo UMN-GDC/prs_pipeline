@@ -66,3 +66,13 @@ RUN_PRSice2=true
 # Both options require the study-sample covariate file + LD reference panels:
 # covariate_file_study_sample="/path/to/study_covar.txt"
 # viprs_ref_glob="/projects/standard/gdc/public/prs_methods/ref/ref_viprs/AFR/chr_*"
+
+# --- PROSPER (joint-ancestry; runs ONCE, after the phenotype loop) ---
+# RUN_PROSPER=false
+# prosper_training_sumstats="/path/to/EUR_gwas.txt"      # GWAS sumstats for training/reference ancestry (PROSPER format: rsid chr a1 a0 beta beta_se n_eff)
+# prosper_training_anc="EUR"                              # Training/reference ancestry label
+# prosper_target_anc="AFR"                                # Target ancestry (must match study_sample ancestry)
+# study_sample_anc2="/path/to/EUR_study_sample"           # PLINK prefix for training/reference ancestry samples
+# prosper_tuning_fraction=0.7                             # Fraction of study_sample for tuning (rest = validation)
+# prosper_split_seed=42                                   # Seed for reproducible sample split
+# prosper_ncores=5                                        # Cores for PROSPER R scripts
